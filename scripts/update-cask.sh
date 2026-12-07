@@ -20,13 +20,15 @@ REPO="${OPENWAGGLE_REPO:-OpenWaggle/OpenWaggle}"
 STABLE_TAG='^v[0-9]+\.[0-9]+\.[0-9]+$'
 PRERELEASE_TAG='^v[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[0-9]+$'
 
-die() {
+die()
+{
   printf 'error: %s\n' "$*" >&2
   exit 1
 }
 
 # Copied from install.sh: x.y.z, then stable > rc > beta > alpha, then the number.
-release_is_newer() {
+release_is_newer()
+{
   local candidate="$1"
   local current="$2"
   local pattern='^v?([0-9]+)\.([0-9]+)\.([0-9]+)(-(alpha|beta|rc)\.([0-9]+))?$'
@@ -61,12 +63,14 @@ release_is_newer() {
 }
 
 # The tags of published releases, drafts left out. GitHub only shows drafts to maintainers.
-published_tags() {
+published_tags()
+{
   jq -r '.[] | select(.draft | not) | .tag_name' "$1"
 }
 
 # install.sh's resolve_default_channel: stable once a Stable release is published, before that beta.
-default_channel() {
+default_channel()
+{
   if grep -Eq "${STABLE_TAG}" < <(published_tags "$1")
   then
     printf '%s\n' stable
@@ -76,7 +80,8 @@ default_channel() {
 }
 
 # install.sh's release_matches_channel for the two channels a default install can get.
-tag_matches_channel() {
+tag_matches_channel()
+{
   case "$2" in
     stable) grep -Eq "${STABLE_TAG}" <<<"$1" ;;
     beta) grep -Eq "${STABLE_TAG}|${PRERELEASE_TAG}" <<<"$1" ;;
@@ -86,7 +91,8 @@ tag_matches_channel() {
 
 # Whether a release has finished uploading both DMGs and SHA256SUMS.txt. Names match whole: each
 # DMG has a .blockmap whose name extends it.
-release_is_complete() {
+release_is_complete()
+{
   local version="${2#v}"
   jq -e --arg tag "$2" \
     --arg arm "openwaggle-${version}-arm64.dmg" \
@@ -97,7 +103,8 @@ release_is_complete() {
 }
 
 # The tag the cask should follow: the newest complete release on the default channel, or nothing.
-select_release() {
+select_release()
+{
   local releases="$1" channel tag selected=""
   channel="$(default_channel "${releases}")"
   while IFS= read -r tag
@@ -113,16 +120,19 @@ select_release() {
 }
 
 # Copied from install.sh: the SHA-256 that a sha256sum-format file lists for exactly this file name.
-expected_checksum() {
+expected_checksum()
+{
   awk -v name="$2" '{ entry = $2; sub(/^\*/, "", entry) } entry == name { print $1; exit }' "$1"
 }
 
-cask_version() {
+cask_version()
+{
   sed -n 's/^  version "\(.*\)"$/\1/p' "$1"
 }
 
 # Rewrites the version and both hashes, and checks that exactly those three lines changed.
-rewrite_cask() {
+rewrite_cask()
+{
   local cask="$1" version="$2" arm="$3" intel="$4" updated
   updated="$(mktemp "${cask}.XXXXXX")"
   sed -E \
@@ -131,9 +141,9 @@ rewrite_cask() {
     -e "s/^( +intel: +)\"[0-9a-f]{64}\"$/\\1\"${intel}\"/" \
     "${cask}" >"${updated}"
   if [[ "$(cask_version "${updated}")" != "${version}" ]] ||
-     [[ "$(grep -c "^  sha256 arm: *\"${arm}\",$" "${updated}")" != 1 ]] ||
-     [[ "$(grep -c "^ *intel: *\"${intel}\"$" "${updated}")" != 1 ]] ||
-     [[ "$(diff "${cask}" "${updated}" | grep -c '^>' || true)" -gt 3 ]]
+    [[ "$(grep -c "^  sha256 arm: *\"${arm}\",$" "${updated}")" != 1 ]] ||
+    [[ "$(grep -c "^ *intel: *\"${intel}\"$" "${updated}")" != 1 ]] ||
+    [[ "$(diff "${cask}" "${updated}" | grep -c '^>' || true)" -gt 3 ]]
   then
     rm -f "${updated}"
     die "${cask} does not have the version and sha256 lines this script rewrites."
@@ -141,23 +151,27 @@ rewrite_cask() {
   mv "${updated}" "${cask}"
 }
 
-fetch_releases() {
+fetch_releases()
+{
   gh api --paginate "repos/${REPO}/releases?per_page=100" \
     --jq '.[] | {tag_name, draft, assets: [.assets[] | {name, state}]}' | jq -s . >"$1"
 }
 
-fetch_sums() {
+fetch_sums()
+{
   gh release download "$1" --repo "${REPO}" --pattern SHA256SUMS.txt --output "$2" --clobber
 }
 
-write_output() {
+write_output()
+{
   if [[ -n "${GITHUB_OUTPUT:-}" ]]
   then
     printf 'changed=%s\nversion=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT}"
   fi
 }
 
-main() {
+main()
+{
   local root cask releases="" sums_dir="" current tag version sums arm intel
   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   cask="${root}/Casks/openwaggle.rb"
@@ -225,7 +239,7 @@ main() {
   then
     printf 'Unchanged: the cask is at %s with the hashes SHA256SUMS.txt lists.\n' "${version}"
     write_output false "${version}"
-  elif [[ "${current}" = "${version}" ]]
+  elif [[ "${current}" == "${version}" ]]
   then
     printf 'Changed: the hashes of %s now match its SHA256SUMS.txt.\n' "${version}"
     write_output true "${version}"
@@ -235,7 +249,7 @@ main() {
   fi
 }
 
-if [[ "${BASH_SOURCE[0]}" = "$0" ]]
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]
 then
   main "$@"
 fi

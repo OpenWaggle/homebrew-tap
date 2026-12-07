@@ -7,7 +7,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=tests/lib.sh
 source "${ROOT}/tests/lib.sh"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/remove-command-test.XXXXXX")"
-cleanup() {
+cleanup()
+{
   chmod -R u+w "${WORK}" 2>/dev/null
   rm -rf "${WORK}"
 }
@@ -27,7 +28,8 @@ CASE=""
 COUNT=0
 
 # new_case <name>: a home folder, with a space in its path, and an app whose executable is there.
-new_case() {
+new_case()
+{
   CASE="$1"
   COUNT=$((COUNT + 1))
   HOME_DIR="${WORK}/case ${COUNT}/home"
@@ -38,18 +40,21 @@ new_case() {
   chmod +x "${APP_EXECUTABLE}"
 }
 
-run_zap() {
+run_zap()
+{
   OUTPUT="$(cd / && env -i HOME="${HOME_DIR}" PATH="/usr/bin:/bin" /bin/bash "${SCRIPT}" 2>&1)"
   EXIT=$?
 }
 
 pass() { printf 'ok   %s\n' "${CASE}"; }
-fail() {
+fail()
+{
   printf 'FAIL %s: %s\n  output: %s\n' "${CASE}" "$1" "${OUTPUT}"
   FAILURES=$((FAILURES + 1))
 }
 
-expect_removed() {
+expect_removed()
+{
   if [[ "${EXIT}" != 0 ]]
   then
     fail "exit ${EXIT}"
@@ -65,7 +70,8 @@ expect_removed() {
 }
 
 # expect_kept [content]: the path is unchanged, and the script said nothing.
-expect_kept() {
+expect_kept()
+{
   if [[ "${EXIT}" != 0 ]]
   then
     fail "exit ${EXIT}"
@@ -73,9 +79,9 @@ expect_kept() {
   then
     fail "it printed something"
   elif [[ $# -gt 0 ]] && [[ "$(
-       cat "${COMMAND}"
-       printf x
-          )" != "$1x" ]]
+    cat "${COMMAND}"
+    printf x
+  )" != "$1x" ]]
   then
     fail "the content changed"
   else
@@ -180,8 +186,8 @@ new_case "a command that cannot be removed: warn, zap goes on"
 printf '#!/bin/sh\n%s\n' "${MARKER}" >"${COMMAND}"
 chmod a-w "$(dirname "${COMMAND}")"
 run_zap
-if [[ "${EXIT}" = 0 ]] && [[ -f "${COMMAND}" ]] &&
-   [[ "${OUTPUT##*$'\n'}" = "Warning: Could not remove the openwaggle command at ${COMMAND}." ]]
+if [[ "${EXIT}" == 0 ]] && [[ -f "${COMMAND}" ]] &&
+  [[ "${OUTPUT##*$'\n'}" == "Warning: Could not remove the openwaggle command at ${COMMAND}." ]]
 then
   pass
 else

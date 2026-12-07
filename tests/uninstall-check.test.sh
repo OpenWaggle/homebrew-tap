@@ -9,7 +9,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "${ROOT}/tests/lib.sh"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/uninstall-check-test.XXXXXX")"
 DUMMIES=()
-cleanup() {
+cleanup()
+{
   local pid
   for pid in "${DUMMIES[@]+"${DUMMIES[@]}"}"; do kill -KILL "${pid}" 2>/dev/null || true; done
   rm -rf "${WORK}"
@@ -26,7 +27,8 @@ fi
 FAILURES=0
 CASE=""
 pass() { printf 'ok   %s\n' "${CASE}"; }
-fail() {
+fail()
+{
   printf 'FAIL %s: %s\n' "${CASE}" "$1"
   printf '  stdout: %s\n' "$(cat "${STATE}/stdout")"
   printf '  stderr: %s\n' "$(cat "${STATE}/stderr")"
@@ -40,7 +42,8 @@ FAKE_CLI="${ROOT}/tests/stubs/fake-openwaggle"
 
 # --- Case setup ----------------------------------------------------------------------------------
 # new_case <name> <installed version> [tap version]
-new_case() {
+new_case()
+{
   CASE="$1"
   STATE="${WORK}/cases/$(printf '%s' "$1" | tr -c 'a-zA-Z0-9' '-')"
   BUNDLE="${STATE}/Applications/OpenWaggle.app"
@@ -56,16 +59,18 @@ new_case() {
   status_json not-running
 }
 
-brew_command_is() {
+brew_command_is()
+{
   BREW_ARGS="/opt/homebrew/Library/Homebrew/vendor/portable-ruby/current/bin/ruby -W1 /opt/homebrew/Library/Homebrew/brew.rb $1 --cask openwaggle"
 }
 
 # status_json <host state> [runs JSON array] [blocking runs]
-status_json() {
+status_json()
+{
   local host="{\"state\": \"$1\"}" runs="${2:-[]}"
-  [[ "$1" = running ]] && host='{"state": "running", "hostInstanceId": "h", "protocolRevision": 3}'
-  [[ "$1" = upgrade-pending ]] && host="{\"state\": \"upgrade-pending\", \"hostInstanceId\": \"h\", \"blockingRuns\": ${3:-0}}"
-  if [[ "$1" = not-running ]]
+  [[ "$1" == running ]] && host='{"state": "running", "hostInstanceId": "h", "protocolRevision": 3}'
+  [[ "$1" == upgrade-pending ]] && host="{\"state\": \"upgrade-pending\", \"hostInstanceId\": \"h\", \"blockingRuns\": ${3:-0}}"
+  if [[ "$1" == not-running ]]
   then
     printf '{"schemaVersion": 1, "type": "response", "command": "status", "result": {"version": "x", "host": %s}}\n' \
       "${host}" >"${STATE}/status.out"
@@ -75,16 +80,18 @@ status_json() {
   fi
 }
 
-answer() { # answer <key> <exit status> [stdout]
+answer()
+{ # answer <key> <exit status> [stdout]
   printf '%s\n' "$2" >"${STATE}/$1.exit"
   [[ $# -ge 3 ]] && printf '%s\n' "$3" >"${STATE}/$1.out"
   return 0
 }
 
 # window [Foreground|UIElement] [ignore-term]: a live process LaunchServices lists for the bundle.
-window() {
+window()
+{
   local pid
-  if [[ "${2:-}" = ignore-term ]]
+  if [[ "${2:-}" == ignore-term ]]
   then
     /bin/bash -c 'trap "" TERM; exec /bin/sleep 300' &
   else
@@ -97,7 +104,8 @@ window() {
   LAST_PID="${pid}"
 }
 
-run_check() {
+run_check()
+{
   (cd / && env -i HOME="${STATE}" PATH="${BIN}:/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="${STATE}/tmp" \
     HOMEBREW_LIBRARY="${STATE}/lib" STATE="${STATE}" BREW_ARGS="${BREW_ARGS}" \
     /bin/bash "${SCRIPT}" "${BUNDLE}") <<<"input the CLI must not see" >"${STATE}/stdout" 2>"${STATE}/stderr"
@@ -105,11 +113,11 @@ run_check() {
 }
 
 calls() { tr '\n' '|' <"${STATE}/calls.log"; }
-expect_exit() { [[ "${EXIT}" = "$1" ]] || {
+expect_exit() { [[ "${EXIT}" == "$1" ]] || {
   fail "exit ${EXIT}, expected $1"
   return 1
 }; }
-expect_calls() { [[ "$(calls)" = "$1" ]] || {
+expect_calls() { [[ "$(calls)" == "$1" ]] || {
   fail "calls '$(calls)', expected '$1'"
   return 1
 }; }
@@ -125,7 +133,8 @@ expect_alive() { kill -0 "$1" 2>/dev/null || {
   fail "process $1 was stopped"
   return 1
 }; }
-expect_dead() {
+expect_dead()
+{
   local tries
   for ((tries = 0; tries < 50; tries++))
   do

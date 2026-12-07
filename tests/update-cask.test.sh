@@ -12,8 +12,9 @@ source "${ROOT}/scripts/update-cask.sh"
 set +e
 
 FAILURES=0
-check() { # check <name> <actual> <expected>
-  if [[ "$2" = "$3" ]]
+check()
+{ # check <name> <actual> <expected>
+  if [[ "$2" == "$3" ]]
   then
     printf 'ok   %s\n' "$1"
   else
@@ -24,7 +25,8 @@ check() { # check <name> <actual> <expected>
 
 # One release as the GitHub API lists it. Flags: draft, no-arm, no-x64, no-sums, uploading
 # (the x64 DMG is still being uploaded), package (a package release without DMGs).
-release_json() {
+release_json()
+{
   local tag="$1" draft=false arm=uploaded x64=uploaded sums=uploaded package=false flag
   shift
   for flag in "$@"
@@ -55,7 +57,8 @@ release_json() {
 }
 
 # Reads "tag [flags]" lines, newest first as GitHub lists them, and prints the release list.
-releases() {
+releases()
+{
   local line
   while read -r line
   do
@@ -65,7 +68,8 @@ releases() {
   done | jq -s .
 }
 
-selects() { # selects <name> <expected tag or empty>, with the releases on stdin
+selects()
+{ # selects <name> <expected tag or empty>, with the releases on stdin
   local file
   file="$(mktemp "${WORK}/releases.XXXXXX")"
   releases >"${file}"
@@ -167,7 +171,8 @@ EOF
 OLD_ARM="$(printf '1%.0s' {1..64})"
 OLD_INTEL="$(printf '2%.0s' {1..64})"
 
-cask_at() { # cask_at <version> <arm hash> <intel hash>: a copy of the real cask at that version
+cask_at()
+{ # cask_at <version> <arm hash> <intel hash>: a copy of the real cask at that version
   local cask
   cask="$(mktemp "${WORK}/openwaggle.XXXXXX")"
   sed -E -e "s/^  version \"[^\"]*\"$/  version \"$1\"/" \
@@ -176,7 +181,8 @@ cask_at() { # cask_at <version> <arm hash> <intel hash>: a copy of the real cask
   printf '%s\n' "${cask}"
 }
 
-run_update() { # run_update <cask>: sets OUT, STATUS and GH_OUT
+run_update()
+{ # run_update <cask>: sets OUT, STATUS and GH_OUT
   GH_OUT="$(mktemp "${WORK}/github-output.XXXXXX")"
   OUT="$(GITHUB_OUTPUT="${GH_OUT}" bash "${ROOT}/scripts/update-cask.sh" --cask "$1" \
     --releases-json "${TODAY}" --sums-dir "${SUMS_DIR}" 2>&1)"

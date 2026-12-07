@@ -113,6 +113,25 @@ jobs:
           codesign --verify --deep --strict "${APP}"
           brew list --cask --versions openwaggle
 
+      - name: The CLI answers as the check expects
+        run: |
+          cli="${APP}/Contents/MacOS/OpenWaggle"
+          # perl's alarm is the timeout: macOS has no timeout command.
+          set +e
+          perl -e 'alarm 60; exec @ARGV' "${cli}" status --json </dev/null
+          echo "status --json exited with $?"
+          perl -e 'alarm 60; exec @ARGV' "${cli}" host stop --update --if-idle </dev/null
+          if_idle=$?
+          echo "host stop --update --if-idle exited with ${if_idle}"
+          perl -e 'alarm 60; exec @ARGV' "${cli}" host stop --update </dev/null
+          update=$?
+          echo "host stop --update exited with ${update}"
+          set -e
+          # Releases without --if-idle reject it as a usage error (2), so the check falls back to
+          # `host stop --update`. A release with --if-idle stops an idle Host (0).
+          [[ "${if_idle}" == 0 || "${if_idle}" == 2 ]]
+          [[ "${update}" == 0 ]]
+
       - name: Upgrade leaves a newer app alone
         run: |
           # A cask one release ahead of the install, which still downloads the same DMG.

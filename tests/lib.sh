@@ -3,7 +3,8 @@
 
 # Prints the content of the cask's `generated_script "<name>"` heredoc without its indentation,
 # as Ruby's squiggly heredoc would. Fails when the cask has no such script.
-generated_script() {
+generated_script()
+{
   local cask script
   cask="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/Casks/openwaggle.rb"
   script="$(awk -v start="  generated_script \"$1\", content: <<~'SH'" '
