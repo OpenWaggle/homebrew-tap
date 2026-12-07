@@ -74,6 +74,8 @@ jobs:
     name: Install, upgrade, reinstall, uninstall and zap
     runs-on: macos-latest
     timeout-minutes: 45
+    # The steps that expect brew to refuse run it without GITHUB_ACTIONS, so Homebrew does not turn
+    # the refusal into an error annotation on a passing run.
     env:
       APP: /Applications/OpenWaggle.app
       CASK: openwaggle/tap/openwaggle
@@ -142,7 +144,7 @@ jobs:
           grep -F "/download/v${VERSION}/openwaggle-${VERSION}-#{arch}.dmg" Casks/openwaggle.rb
           cp -p "${APP}/Contents/Info.plist" "${RUNNER_TEMP}/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 99.0.0' "${APP}/Contents/Info.plist"
-          if brew upgrade --cask "${CASK}" >"${RUNNER_TEMP}/upgrade.log" 2>&1; then
+          if env -u GITHUB_ACTIONS brew upgrade --cask "${CASK}" >"${RUNNER_TEMP}/upgrade.log" 2>&1; then
             cat "${RUNNER_TEMP}/upgrade.log"
             # Homebrew 7.0.17 and later compare the app's own version and skip the upgrade.
             grep -F "Not upgrading openwaggle, no newer app version was detected" "${RUNNER_TEMP}/upgrade.log"
@@ -162,7 +164,7 @@ jobs:
             echo "::error::auto_updates is still in the test cask"
             exit 1
           fi
-          if brew upgrade --cask "${CASK}" >"${RUNNER_TEMP}/upgrade.log" 2>&1; then
+          if env -u GITHUB_ACTIONS brew upgrade --cask "${CASK}" >"${RUNNER_TEMP}/upgrade.log" 2>&1; then
             cat "${RUNNER_TEMP}/upgrade.log"
             echo "::error::brew upgrade replaced an app newer than the cask"
             exit 1
@@ -192,7 +194,7 @@ jobs:
       - name: Reinstall refuses to replace a newer app
         run: |
           /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 99.0.0' "${APP}/Contents/Info.plist"
-          if brew reinstall --cask "${CASK}" >"${RUNNER_TEMP}/reinstall.log" 2>&1; then
+          if env -u GITHUB_ACTIONS brew reinstall --cask "${CASK}" >"${RUNNER_TEMP}/reinstall.log" 2>&1; then
             cat "${RUNNER_TEMP}/reinstall.log"
             echo "::error::brew reinstall replaced an app newer than the cask"
             exit 1
