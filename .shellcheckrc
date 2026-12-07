@@ -1,0 +1,12 @@
+# The three checks Homebrew's own .shellcheckrc turns off. `brew style` runs ShellCheck with
+# --enable=all and finds Homebrew's file only when this tap is cloned under its prefix, so this file
+# makes a symlinked or CI checkout get the same result.
+
+# SC2310: a function called in an `if` or `||` condition runs without `set -e`.
+disable=SC2310
+
+# SC2311: a function called in a command substitution runs without `set -e`.
+disable=SC2311
+
+# SC2312: a command substitution masks the exit status of its command.
+disable=SC2312

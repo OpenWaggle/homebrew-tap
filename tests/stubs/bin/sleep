@@ -1,0 +1,3 @@
+#!/bin/bash
+# Test stub for sleep. Waiting is not what the tests check, so every wait is short.
+exec /bin/sleep 0.01

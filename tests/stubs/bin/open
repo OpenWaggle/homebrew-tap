@@ -1,0 +1,3 @@
+#!/bin/bash
+# Test stub for open. Records the call instead of opening anything.
+printf 'open %s\n' "$*" >>"${STATE}/calls.log"

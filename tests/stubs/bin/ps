@@ -1,0 +1,16 @@
+#!/bin/bash
+# Test stub for ps. Prints $BREW_ARGS as the brew process's arguments, and $STATE/ps_table as the
+# processes above the script when that file exists.
+case "$*" in
+  *"args="*) printf '%s\n' "${BREW_ARGS}" ;;
+  *"comm="*)
+    if [ -f "${STATE}/ps_table" ]
+    then
+      printf '%s %s /bin/bash\n' "${PPID}" "$(head -1 "${STATE}/ps_parent")"
+      cat "${STATE}/ps_table"
+    else
+      exec /bin/ps "$@"
+    fi
+    ;;
+  *) exec /bin/ps "$@" ;;
+esac

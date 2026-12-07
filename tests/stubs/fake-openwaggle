@@ -1,0 +1,15 @@
+#!/bin/bash
+# A fake OpenWaggle CLI. Records each call, checks that stdin is closed, and answers from
+# $STATE/<command>.out, .exit and .hang.
+printf '%s\n' "$*" >>"${STATE}/calls.log"
+if IFS= read -r line; then printf 'stdin was not closed: %s\n' "${line}" >>"${STATE}/calls.log"; fi
+case "$*" in
+  "status --json") key=status ;;
+  "host stop --update --if-idle") key=if-idle ;;
+  "host stop --update") key=update ;;
+  "host stop --wait --timeout-ms 20000") key="wait" ;;
+  *) key=unknown ;;
+esac
+[ -f "${STATE}/${key}.hang" ] && exec /bin/sleep 600
+[ -f "${STATE}/${key}.out" ] && cat "${STATE}/${key}.out"
+exit "$(cat "${STATE}/${key}.exit" 2>/dev/null || echo 0)"

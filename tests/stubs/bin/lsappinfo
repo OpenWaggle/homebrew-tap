@@ -1,0 +1,22 @@
+#!/bin/bash
+# Test stub for lsappinfo. Lists each live process in $STATE/apps ("pid type bundle-path") as
+# LaunchServices would list it for the bundle ID.
+apps="${STATE}/apps"
+[ -f "${apps}" ] || exit 0
+case "$1" in
+  find)
+    while read -r pid type path
+    do
+      kill -0 "${pid}" 2>/dev/null && printf 'ASN:0x0-0x%s-"OpenWaggle": ' "${pid}"
+    done <"${apps}"
+    echo
+    ;;
+  info)
+    wanted="$(printf '%s\n' "$4" | sed -n 's/^ASN:0x0-0x\([0-9]*\)-.*/\1/p')"
+    while read -r pid type path
+    do
+      [ "${pid}" = "${wanted}" ] || continue
+      printf '"pid"=%s\n"ApplicationType"="%s"\n"LSBundlePath"="%s"\n' "${pid}" "${type}" "${path}"
+    done <"${apps}"
+    ;;
+esac
