@@ -1,0 +1,85 @@
+name: Update
+
+# Moves the cask to the release OpenWaggle's install.sh installs by default. A push made with
+# GITHUB_TOKEN starts no other workflow, so the change goes through CI here, before the push.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-cask
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  update:
+    name: Check for a new release
+    runs-on: macos-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+      version: ${{ steps.update.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update the cask
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/update-cask.sh
+
+      - name: Keep the updated cask for CI
+        if: steps.update.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openwaggle-cask
+          path: Casks/openwaggle.rb
+          if-no-files-found: error
+          retention-days: 7
+
+  ci:
+    name: CI
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      cask-artifact: openwaggle-cask
+
+  push:
+    name: Push the update
+    needs: [update, ci]
+    if: needs.update.outputs.changed == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use the checked cask
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: openwaggle-cask
+          path: Casks
+
+      # Not forced: if main moved since this run started, the push fails and the next run retries.
+      - name: Commit and push
+        env:
+          VERSION: ${{ needs.update.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/openwaggle.rb
+          git commit --message "openwaggle ${VERSION}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
