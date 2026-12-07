@@ -113,7 +113,7 @@ jobs:
           codesign --verify --deep --strict "${APP}"
           brew list --cask --versions openwaggle
 
-      - name: Upgrade refuses to replace a newer app
+      - name: Upgrade leaves a newer app alone
         run: |
           # A cask one release ahead of the install, which still downloads the same DMG.
           sed -E -e 's/^  version "[^"]*"$/  version "99.0.0-rc.1"/' \
@@ -125,17 +125,41 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 99.0.0' "${APP}/Contents/Info.plist"
           if brew upgrade --cask "${CASK}" >"${RUNNER_TEMP}/upgrade.log" 2>&1; then
             cat "${RUNNER_TEMP}/upgrade.log"
+            # Homebrew 7.0.17 and later compare the app's own version and skip the upgrade.
+            grep -F "Not upgrading openwaggle, no newer app version was detected" "${RUNNER_TEMP}/upgrade.log"
+          else
+            cat "${RUNNER_TEMP}/upgrade.log"
+            grep -F "OpenWaggle 99.0.0 is installed, which is newer than 99.0.0-rc.1" "${RUNNER_TEMP}/upgrade.log"
+          fi
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${APP}/Contents/Info.plist")" == 99.0.0 ]]
+          brew list --cask --versions openwaggle | grep -Fx "openwaggle ${VERSION}"
+
+      - name: The cask's check refuses an upgrade Homebrew would make
+        run: |
+          # Without `auto_updates true`, Homebrew compares only the version it recorded, as
+          # `brew upgrade <cask>` did before Homebrew 7.0.17, so the upgrade reaches the cask's check.
+          sed -i '' '/^  auto_updates true$/d' Casks/openwaggle.rb
+          if grep -F "auto_updates" Casks/openwaggle.rb; then
+            echo "::error::auto_updates is still in the test cask"
+            exit 1
+          fi
+          if brew upgrade --cask "${CASK}" >"${RUNNER_TEMP}/upgrade.log" 2>&1; then
+            cat "${RUNNER_TEMP}/upgrade.log"
             echo "::error::brew upgrade replaced an app newer than the cask"
             exit 1
           fi
           cat "${RUNNER_TEMP}/upgrade.log"
-          grep -F "OpenWaggle 99.0.0 is installed, which is newer than 99.0.0-rc.1" "${RUNNER_TEMP}/upgrade.log"
+          grep -F "OpenWaggle 99.0.0 is installed, which is newer than 99.0.0-rc.1, the version Homebrew would install." "${RUNNER_TEMP}/upgrade.log"
           grep -F "openwaggle update" "${RUNNER_TEMP}/upgrade.log"
+          grep -F "Homebrew left OpenWaggle as it was." "${RUNNER_TEMP}/upgrade.log"
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${APP}/Contents/Info.plist")" == 99.0.0 ]]
           brew list --cask --versions openwaggle | grep -Fx "openwaggle ${VERSION}"
 
       - name: Upgrade goes ahead when the cask is newer
         run: |
+          sed -E -e 's/^  version "[^"]*"$/  version "99.0.0-rc.1"/' \
+            -e "s|v#\{version\}/openwaggle-#\{version\}-|v${VERSION}/openwaggle-${VERSION}-|" \
+            "${RUNNER_TEMP}/openwaggle.rb" >Casks/openwaggle.rb
           cp -p "${RUNNER_TEMP}/Info.plist" "${APP}/Contents/Info.plist"
           codesign --verify --deep --strict "${APP}"
           brew upgrade --cask "${CASK}"

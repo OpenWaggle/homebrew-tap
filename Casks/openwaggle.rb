@@ -195,8 +195,10 @@ cask "openwaggle" do
 
     # 1. Never replace the app with an older version, as install.sh's refuse_downgrade: an older
     # Session Host may not open a database a newer one has migrated. The app updates itself, so it
-    # can be ahead of this tap, and `brew upgrade --greedy`, `brew upgrade --cask` and
-    # `brew reinstall` compare Homebrew's recorded version, not the app's. Plain `brew uninstall`
+    # can be ahead of this tap. Homebrew 7.0.17 and later skip such an app for every `brew upgrade`,
+    # but `brew reinstall` never looks at the app's version, and neither do `brew upgrade --greedy`
+    # or `brew upgrade <cask>` in older Homebrew. The command and the version it would install are
+    # read here because this script cannot reach Homebrew's Ruby objects. Plain `brew uninstall`
     # installs nothing afterwards, so it works with any version.
     case "$(brew_command)" in
       install | reinstall | upgrade)

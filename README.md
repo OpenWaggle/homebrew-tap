@@ -28,11 +28,13 @@ to an older version, and it waits until a release has both DMGs and `SHA256SUMS.
 `brew uninstall`, `brew uninstall --zap`, `brew upgrade` and `brew reinstall` all run a check first.
 It follows `install.sh`:
 
-1. **No downgrades.** For `brew upgrade` and `brew reinstall`, if the installed app is newer than
+1. **No downgrades.** For `brew reinstall` and `brew upgrade`, if the installed app is newer than
    the version the cask would install, brew stops and changes nothing. The message names both
    versions and says to update from the app or with `openwaggle update`. An older OpenWaggle may not
-   open data that a newer one has already migrated. Plain `brew uninstall` works whatever the app's
-   version.
+   open data that a newer one has already migrated. Homebrew 7.0.17 and later already skip such an
+   app in every `brew upgrade`, with "Not upgrading openwaggle, no newer app version was detected",
+   so this check is what stops `brew reinstall`, and `brew upgrade` on older Homebrew. Plain
+   `brew uninstall` works whatever the app's version.
 2. **No active agent runs.** If `openwaggle status` lists runs, brew stops and names them.
 3. **Not from inside OpenWaggle.** If brew runs in OpenWaggle's own terminal, brew stops: quitting
    OpenWaggle would stop brew halfway. Run brew from another terminal app.
