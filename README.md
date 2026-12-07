@@ -5,8 +5,12 @@ The Homebrew cask for [OpenWaggle](https://openwaggle.ai/), a desktop coding age
 ## Install
 
 ```sh
-brew install --cask openwaggle/tap/openwaggle
+brew install openwaggle/tap/openwaggle
 ```
+
+The full name adds this tap and trusts the cask in one step. `brew tap openwaggle/tap` alone does
+not trust it, so a later `brew install openwaggle` would refuse to load the cask. After the install,
+the short name `openwaggle` works in other `brew` commands.
 
 Needs Homebrew 6.0.13 or later (`brew update`), the first release with `generated_script`, which
 the cask uses. Needs macOS 13 (Ventura) or later, on Apple silicon or Intel.
@@ -59,7 +63,7 @@ When brew stops, it has removed nothing, and it says "Homebrew left OpenWaggle a
 
 ## Zap
 
-`brew uninstall --zap --cask openwaggle` also removes OpenWaggle's data and caches:
+`brew uninstall --zap openwaggle` also removes OpenWaggle's data and caches:
 
 - `~/Library/Application Support/openwaggle`
 - `~/Library/Logs/openwaggle`
