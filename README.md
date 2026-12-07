@@ -8,8 +8,10 @@ The Homebrew cask for [OpenWaggle](https://openwaggle.ai/), a desktop coding age
 brew install --cask openwaggle/tap/openwaggle
 ```
 
-The cask needs macOS 13 (Ventura) or later, on Apple silicon or Intel. It installs
-`OpenWaggle.app` into `/Applications`. The app adds the `openwaggle` command at
+Needs Homebrew 6.0.13 or later (`brew update`), the first release with `generated_script`, which
+the cask uses. Needs macOS 13 (Ventura) or later, on Apple silicon or Intel.
+
+The cask installs `OpenWaggle.app` into `/Applications`. The app adds the `openwaggle` command at
 `~/.local/bin/openwaggle` when it starts, so put `~/.local/bin` on your `PATH`.
 
 ## Updates
