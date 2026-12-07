@@ -19,9 +19,11 @@ defaults:
     shell: bash
 
 jobs:
+  # Linux for the hourly check and the push: macOS runners can wait in a queue for long enough that
+  # GitHub cancels the job. Only the install test in CI needs macOS.
   update:
     name: Check for a new release
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       changed: ${{ steps.update.outputs.changed }}
@@ -59,7 +61,7 @@ jobs:
     name: Push the update
     needs: [update, ci]
     if: needs.update.outputs.changed == 'true'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write

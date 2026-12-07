@@ -70,6 +70,27 @@ jobs:
       - name: Zap command tests
         run: tests/remove-command.test.sh
 
+  update-script-linux:
+    name: Update script tests on Linux
+    # The update workflow runs the script on Linux, with GNU sed and mawk.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use the cask under test
+        if: inputs.cask-artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.cask-artifact }}
+          path: Casks
+
+      - name: Update script tests
+        run: tests/update-cask.test.sh
+
   install:
     name: Install, upgrade, reinstall, uninstall and zap
     runs-on: macos-latest
