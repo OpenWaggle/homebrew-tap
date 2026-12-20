@@ -1,9 +1,9 @@
 cask "openwaggle" do
   arch arm: "arm64", intel: "x64"
 
-  version "1.0.0-beta.56"
-  sha256 arm:   "dc5f40bbb2b3f9ed31f4b455dc856df4f440fef6b9b23d0e1fa8ed6612558451",
-         intel: "b8410948b3bd1104588f21b14bc5bdc0d1a8d0eb83568ca025fd7826e5806175"
+  version "1.0.0-beta.57"
+  sha256 arm:   "9134e69339491f9297fbd7624460a1040e276c1d8acfc88c8b9453e2ac30473f",
+         intel: "ce018d922c28d00cccd23e4a0e84a31d23495e62e4e31825b8f2b0b640f838c3"
 
   url "https://github.com/OpenWaggle/OpenWaggle/releases/download/v#{version}/openwaggle-#{version}-#{arch}.dmg"
   name "OpenWaggle"
