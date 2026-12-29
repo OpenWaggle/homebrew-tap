@@ -1,0 +1,90 @@
+# Reruns an Update or CI job that GitHub cancelled because no hosted runner picked it up.
+#
+# GitHub cancels a job that waited about 15 minutes for a hosted runner, with the annotation "The
+# job was not acquired by Runner of type hosted even after multiple attempts". No step ran, so the
+# run is red without having tested anything.
+#
+# Only such a job is rerun, after a wait, and a run gets at most two reruns. A job that ran a step
+# failed on its own and stays failed. So does a job on a retired image ("The configuration ... is
+# not supported"), which would fail again however often it reran.
+name: Rerun unstarted jobs
+
+on:
+  workflow_run:
+    workflows: ["Update", "CI"]
+    types: [completed]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rerun:
+    name: Rerun jobs no runner picked up
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Find the jobs no runner picked up
+        id: unstarted
+        run: |
+          set -euo pipefail
+          jobs_json=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[]' | jq -s .)
+          cancelled=$(jq -r '.[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id' <<<"$jobs_json")
+          total_failed=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length' <<<"$jobs_json")
+          unstarted=()
+          for job in $cancelled; do
+            annotations=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message')
+            if grep -qF 'was not acquired by Runner' <<<"$annotations"; then
+              unstarted+=("$job")
+            fi
+          done
+          other_failures=$((total_failed - ${#unstarted[@]}))
+          echo "count=${#unstarted[@]}" >> "$GITHUB_OUTPUT"
+          echo "job=${unstarted[0]:-}" >> "$GITHUB_OUTPUT"
+          echo "other_failures=$other_failures" >> "$GITHUB_OUTPUT"
+          echo "::notice::${#unstarted[@]} job(s) of run $RUN_ID attempt $RUN_ATTEMPT had no runner ($other_failures other failure(s))."
+
+      # A rerun started at once queues for the same runners that were missing a minute ago.
+      - name: Wait for runners
+        if: steps.unstarted.outputs.count != '0'
+        run: sleep 600
+
+      # When no other job failed, rerun-failed-jobs handles reusable-workflow (`workflow_call`)
+      # jobs and their skipped dependents (`Push the update`). When another job failed on its own,
+      # rerun only the single unstarted job so the real failure keeps its result.
+      - name: Rerun
+        if: steps.unstarted.outputs.count != '0'
+        env:
+          UNSTARTED_COUNT: ${{ steps.unstarted.outputs.count }}
+          UNSTARTED_JOB: ${{ steps.unstarted.outputs.job }}
+          OTHER_FAILURES: ${{ steps.unstarted.outputs.other_failures }}
+        run: |
+          set -euo pipefail
+          if [ "$WORKFLOW_NAME" = "Update" ] && [ -n "$HEAD_BRANCH" ]; then
+            current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$HEAD_BRANCH" --jq '.object.sha')
+            if [ "$current_sha" != "$HEAD_SHA" ]; then
+              echo "::notice::$HEAD_BRANCH moved from $HEAD_SHA to $current_sha during the wait; skipping rerun."
+              exit 0
+            fi
+          fi
+          if [ "$UNSTARTED_COUNT" = "1" ] && [ "$OTHER_FAILURES" != "0" ]; then
+            gh run rerun --repo "$GITHUB_REPOSITORY" --job "$UNSTARTED_JOB"
+          else
+            gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed
+          fi

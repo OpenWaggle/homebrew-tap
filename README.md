@@ -91,10 +91,12 @@ script, stays. OpenWaggle follows the same rule before it writes there.
 - `tests/`: tests for both cask scripts and the update script. They run offline. The cask script
   tests need macOS; the update script tests also run on Linux.
 - `.github/workflows/ci.yml`: `brew style`, `brew audit --strict --online`, the tests, and a real
-  install, upgrade, reinstall, uninstall and zap on a macOS runner. It runs on pushes and pull
-  requests, and the update workflow calls it.
+  install, upgrade, reinstall, uninstall and zap in one macOS job, plus the update script tests on
+  Linux. It runs on pushes and pull requests, and the update workflow calls it.
 - `.github/workflows/update.yml`: the hourly update, on a Linux runner. When the cask changes, it
   runs CI on the change and then pushes it as `openwaggle <version>`.
+- `.github/workflows/rerun-unstarted-jobs.yml`: waits ten minutes and reruns an Update or CI job
+  that GitHub cancelled because no hosted macOS runner picked it up, at most twice.
 - `audit_exceptions/github_prerelease_allowlist.json`: lets `brew audit` accept a GitHub
   pre-release, which every OpenWaggle release is until the first Stable one.
 
