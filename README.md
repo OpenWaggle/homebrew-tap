@@ -96,7 +96,7 @@ script, stays. OpenWaggle follows the same rule before it writes there.
 - `.github/workflows/update.yml`: the hourly update, on a Linux runner. When the cask changes, it
   runs CI on the change and then pushes it as `openwaggle <version>`.
 - `.github/workflows/rerun-unstarted-jobs.yml`: waits ten minutes and reruns an Update or CI job
-  that GitHub cancelled because no hosted macOS runner picked it up, at most twice.
+  that GitHub cancelled because no hosted runner picked it up, at most twice.
 - `audit_exceptions/github_prerelease_allowlist.json`: lets `brew audit` accept a GitHub
   pre-release, which every OpenWaggle release is until the first Stable one.
 

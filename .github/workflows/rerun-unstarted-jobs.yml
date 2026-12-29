@@ -34,7 +34,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-      WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+      HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
@@ -55,9 +55,11 @@ jobs:
             fi
           done
           other_failures=$((total_failed - ${#unstarted[@]}))
-          echo "count=${#unstarted[@]}" >> "$GITHUB_OUTPUT"
-          echo "job=${unstarted[0]:-}" >> "$GITHUB_OUTPUT"
-          echo "other_failures=$other_failures" >> "$GITHUB_OUTPUT"
+          {
+            echo "count=${#unstarted[@]}"
+            echo "job=${unstarted[0]:-}"
+            echo "other_failures=$other_failures"
+          } >>"$GITHUB_OUTPUT"
           echo "::notice::${#unstarted[@]} job(s) of run $RUN_ID attempt $RUN_ATTEMPT had no runner ($other_failures other failure(s))."
 
       # A rerun started at once queues for the same runners that were missing a minute ago.
@@ -76,11 +78,26 @@ jobs:
           OTHER_FAILURES: ${{ steps.unstarted.outputs.other_failures }}
         run: |
           set -euo pipefail
-          if [ "$WORKFLOW_NAME" = "Update" ] && [ -n "$HEAD_BRANCH" ]; then
-            current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$HEAD_BRANCH" --jq '.object.sha')
-            if [ "$current_sha" != "$HEAD_SHA" ]; then
-              echo "::notice::$HEAD_BRANCH moved from $HEAD_SHA to $current_sha during the wait; skipping rerun."
+          current_attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.run_attempt')
+          if [ "$current_attempt" != "$RUN_ATTEMPT" ]; then
+            echo "::notice::Run $RUN_ID is already on attempt $current_attempt; skipping rerun."
+            exit 0
+          fi
+          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ -n "$HEAD_BRANCH" ]; then
+            encoded_branch=$(jq -rn --arg branch "$HEAD_BRANCH" '$branch | @uri')
+            err_file=$(mktemp)
+            trap 'rm -f "$err_file"' EXIT
+            if current_sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded_branch" --jq '.commit.sha' 2>"$err_file"); then
+              if [ "$current_sha" != "$HEAD_SHA" ]; then
+                echo "::notice::$HEAD_BRANCH moved from $HEAD_SHA to $current_sha during the wait; skipping rerun."
+                exit 0
+              fi
+            elif grep -qF '(HTTP 404)' "$err_file"; then
+              echo "::notice::$HEAD_BRANCH no longer exists; skipping rerun."
               exit 0
+            else
+              cat "$err_file" >&2
+              exit 1
             fi
           fi
           if [ "$UNSTARTED_COUNT" = "1" ] && [ "$OTHER_FAILURES" != "0" ]; then
