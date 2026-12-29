@@ -34,6 +34,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+      WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
       HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -98,6 +100,15 @@ jobs:
             else
               cat "$err_file" >&2
               exit 1
+            fi
+          fi
+          if [ "$WORKFLOW_PATH" = ".github/workflows/update.yml" ]; then
+            active_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID/runs?per_page=10" |
+              jq --argjson id "$RUN_ID" \
+                '[.workflow_runs[] | select(.id != $id and (.status == "queued" or .status == "in_progress" or .status == "waiting"))] | length')
+            if [ "$active_runs" != "0" ]; then
+              echo "::notice::Another Update run is already active; skipping rerun."
+              exit 0
             fi
           fi
           if [ "$UNSTARTED_COUNT" = "1" ] && [ "$OTHER_FAILURES" != "0" ]; then
