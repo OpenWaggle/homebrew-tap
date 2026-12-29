@@ -1,0 +1,118 @@
+# Reruns an Update or CI job that GitHub cancelled because no hosted runner picked it up.
+#
+# GitHub cancels a job that waited about 15 minutes for a hosted runner, with the annotation "The
+# job was not acquired by Runner of type hosted even after multiple attempts". No step ran, so the
+# run is red without having tested anything.
+#
+# Only such a job is rerun, after a wait, and a run gets at most two reruns. A job that ran a step
+# failed on its own and stays failed. So does a job on a retired image ("The configuration ... is
+# not supported"), which would fail again however often it reran.
+name: Rerun unstarted jobs
+
+on:
+  workflow_run:
+    workflows: ["Update", "CI"]
+    types: [completed]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rerun:
+    name: Rerun jobs no runner picked up
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+      WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
+      HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Find the jobs no runner picked up
+        id: unstarted
+        run: |
+          set -euo pipefail
+          jobs_json=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[]' | jq -s .)
+          cancelled=$(jq -r '.[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id' <<<"$jobs_json")
+          total_failed=$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length' <<<"$jobs_json")
+          unstarted=()
+          for job in $cancelled; do
+            annotations=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[].message')
+            if grep -qF 'was not acquired by Runner' <<<"$annotations"; then
+              unstarted+=("$job")
+            fi
+          done
+          other_failures=$((total_failed - ${#unstarted[@]}))
+          {
+            echo "count=${#unstarted[@]}"
+            echo "job=${unstarted[0]:-}"
+            echo "other_failures=$other_failures"
+          } >>"$GITHUB_OUTPUT"
+          echo "::notice::${#unstarted[@]} job(s) of run $RUN_ID attempt $RUN_ATTEMPT had no runner ($other_failures other failure(s))."
+
+      # A rerun started at once queues for the same runners that were missing a minute ago.
+      - name: Wait for runners
+        if: steps.unstarted.outputs.count != '0'
+        run: sleep 600
+
+      # When no other job failed, rerun-failed-jobs handles reusable-workflow (`workflow_call`)
+      # jobs and their skipped dependents (`Push the update`). When another job failed on its own,
+      # rerun only the single unstarted job so the real failure keeps its result.
+      - name: Rerun
+        if: steps.unstarted.outputs.count != '0'
+        env:
+          UNSTARTED_COUNT: ${{ steps.unstarted.outputs.count }}
+          UNSTARTED_JOB: ${{ steps.unstarted.outputs.job }}
+          OTHER_FAILURES: ${{ steps.unstarted.outputs.other_failures }}
+        run: |
+          set -euo pipefail
+          current_attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.run_attempt')
+          if [ "$current_attempt" != "$RUN_ATTEMPT" ]; then
+            echo "::notice::Run $RUN_ID is already on attempt $current_attempt; skipping rerun."
+            exit 0
+          fi
+          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] && [ -n "$HEAD_BRANCH" ]; then
+            encoded_branch=$(jq -rn --arg branch "$HEAD_BRANCH" '$branch | @uri')
+            err_file=$(mktemp)
+            trap 'rm -f "$err_file"' EXIT
+            if current_sha=$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded_branch" --jq '.commit.sha' 2>"$err_file"); then
+              if [ "$current_sha" != "$HEAD_SHA" ]; then
+                echo "::notice::$HEAD_BRANCH moved from $HEAD_SHA to $current_sha during the wait; skipping rerun."
+                exit 0
+              fi
+            elif grep -qF '(HTTP 404)' "$err_file"; then
+              echo "::notice::$HEAD_BRANCH no longer exists; skipping rerun."
+              exit 0
+            else
+              cat "$err_file" >&2
+              exit 1
+            fi
+          fi
+          if [ "$WORKFLOW_PATH" = ".github/workflows/update.yml" ]; then
+            active_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID/runs?per_page=10" |
+              jq --argjson id "$RUN_ID" \
+                '[.workflow_runs[] | select(.id != $id and (.status == "queued" or .status == "in_progress" or .status == "waiting"))] | length')
+            if [ "$active_runs" != "0" ]; then
+              echo "::notice::Another Update run is already active; skipping rerun."
+              exit 0
+            fi
+          fi
+          if [ "$UNSTARTED_COUNT" = "1" ] && [ "$OTHER_FAILURES" != "0" ]; then
+            gh run rerun --repo "$GITHUB_REPOSITORY" --job "$UNSTARTED_JOB"
+          else
+            gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed
+          fi

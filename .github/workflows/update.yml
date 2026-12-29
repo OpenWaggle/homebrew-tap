@@ -20,7 +20,7 @@ defaults:
 
 jobs:
   # Linux for the hourly check and the push: macOS runners can wait in a queue for long enough that
-  # GitHub cancels the job. Only the install test in CI needs macOS.
+  # GitHub cancels the job. Only CI needs macOS.
   update:
     name: Check for a new release
     runs-on: ubuntu-latest

@@ -27,72 +27,12 @@ env:
   HOMEBREW_NO_INSTALL_CLEANUP: 1
 
 jobs:
-  check:
-    name: Style, audit and script tests
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Use the cask under test
-        if: inputs.cask-artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.cask-artifact }}
-          path: Casks
-
-      - name: Tap this checkout
-        run: |
-          brew update --quiet
-          taps="$(brew --repository)/Library/Taps"
-          mkdir -p "${taps}/openwaggle"
-          ln -s "${GITHUB_WORKSPACE}" "${taps}/openwaggle/homebrew-tap"
-          brew trust --tap openwaggle/tap
-          brew --version
-
-      - name: brew style
-        run: brew style openwaggle/tap
-
-      - name: brew audit
-        env:
-          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
-        run: brew audit --cask --strict --online --arch=all openwaggle/tap/openwaggle
-
-      - name: Update script tests
-        run: tests/update-cask.test.sh
-
-      - name: Uninstall check tests
-        run: tests/uninstall-check.test.sh
-
-      - name: Zap command tests
-        run: tests/remove-command.test.sh
-
-  update-script-linux:
-    name: Update script tests on Linux
-    # The update workflow runs the script on Linux, with GNU sed and mawk.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Use the cask under test
-        if: inputs.cask-artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.cask-artifact }}
-          path: Casks
-
-      - name: Update script tests
-        run: tests/update-cask.test.sh
-
-  install:
-    name: Install, upgrade, reinstall, uninstall and zap
+  # One macOS runner for every macOS check: GitHub cancels macOS arm64 jobs after about 15 minutes
+  # queued under capacity constraints, so splitting style/audit and install across two macOS jobs
+  # doubled the chance a run was cancelled before any step started. Style, audit and script tests
+  # run first while Casks/openwaggle.rb is untouched, then the install tests.
+  macos:
+    name: Style, audit, tests and install
     runs-on: macos-latest
     timeout-minutes: 45
     # The steps that expect brew to refuse run it without GITHUB_ACTIONS, so Homebrew does not turn
@@ -120,10 +60,28 @@ jobs:
           mkdir -p "${taps}/openwaggle"
           ln -s "${GITHUB_WORKSPACE}" "${taps}/openwaggle/homebrew-tap"
           brew trust --tap openwaggle/tap
+          brew --version
           version="$(sed -n 's/^  version "\(.*\)"$/\1/p' Casks/openwaggle.rb)"
           echo "VERSION=${version}" >>"${GITHUB_ENV}"
           echo "COMMAND_PATH=${HOME}/.local/bin/openwaggle" >>"${GITHUB_ENV}"
           cp Casks/openwaggle.rb "${RUNNER_TEMP}/openwaggle.rb"
+
+      - name: brew style
+        run: brew style openwaggle/tap
+
+      - name: brew audit
+        env:
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
+        run: brew audit --cask --strict --online --arch=all openwaggle/tap/openwaggle
+
+      - name: Update script tests
+        run: tests/update-cask.test.sh
+
+      - name: Uninstall check tests
+        run: tests/uninstall-check.test.sh
+
+      - name: Zap command tests
+        run: tests/remove-command.test.sh
 
       - name: Install
         run: |
@@ -272,3 +230,24 @@ jobs:
             echo "::error::zap left the older symlink at ${COMMAND_PATH}"
             exit 1
           fi
+
+  update-script-linux:
+    name: Update script tests on Linux
+    # The update workflow runs the script on Linux, with GNU sed and mawk.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use the cask under test
+        if: inputs.cask-artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.cask-artifact }}
+          path: Casks
+
+      - name: Update script tests
+        run: tests/update-cask.test.sh
